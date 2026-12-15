@@ -1,4 +1,4 @@
-name: Dev Environment
+name: Fast Windows RDP
 
 on:
   workflow_dispatch:
@@ -9,19 +9,38 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Connect Network
+      - name: Connect Tailscale
         uses: tailscale/github-action@v4
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
           hostname: silver-pc
 
-      - name: Configure Desktop
+      - name: Configure User and Optimize Performance
         shell: powershell
         run: |
           net user runneradmin "${{ secrets.RDP_PASSWORD }}"
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name "fDenyTSConnections" -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -name "fDenyTSConnections" -value 0
           Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name "UserAuthentication" -Value 1
+          
+          # Disable Windows animations and visual bloat for maximum speed
+          Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects' -Name 'VisualFXSetting' -Value 2 -Force
+          Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'UserPreferencesMask' -Value ([byte[]](0x90,0x12,0x03,0x80,0x10,0x00,0x00,0x00)) -Force
+          Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop\WindowMetrics' -Name 'MinAnimate' -Value 0 -Force
+          Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'Wallpaper' -Value '' -Force
+          
+          # Optimize RDP compression
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' -Name 'fDisableWallpaper' -Value 1 -Force
+          Set-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services' -Name 'fDisableCdm' -Value 0 -Force
+
+      - name: Install Chrome (GPU-Free Mode)
+        shell: powershell
+        run: |
+          choco install googlechrome -y --no-progress
+          $WshShell = New-Object -comObject WScript.Shell
+          $Shortcut = $WshShell.CreateShortcut("C:\Users\runneradmin\Desktop\Fast Chrome.lnk")
+          $Shortcut.TargetPath = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+          $Shortcut.Arguments = "--disable-gpu --disable-software-rasterizer --no-first-run"
+          $Shortcut.Save()
 
       - name: Session Active
         shell: powershell

@@ -18,8 +18,12 @@ jobs:
       - name: Setup XFCE and XRDP
         run: |
           sudo apt-get update
-          DEBIAN_FRONTEND=noninteractive sudo apt-get install -y xfce4 xfce4-goodies xrdp dbus-x11 firefox
+          DEBIAN_FRONTEND=noninteractive sudo apt-get install -y xfce4 xfce4-goodies xorgxrdp xrdp dbus-x11 firefox
+          echo "allowed_users=anybody" | sudo tee /etc/X11/Xwrapper.config
           echo "xfce4-session" > ~/.xsession
+          sudo sed -i 's/^test -x \/etc\/X11\/Xsession/#&/' /etc/xrdp/startwm.sh
+          sudo sed -i 's/^exec \/bin\/sh \/etc\/X11\/Xsession/#&/' /etc/xrdp/startwm.sh
+          echo -e "unset DBUS_SESSION_BUS_ADDRESS\nunset XDG_RUNTIME_DIR\nexec startxfce4" | sudo tee -a /etc/xrdp/startwm.sh
           sudo adduser xrdp ssl-cert
           echo "runner:${{ secrets.RDP_PASSWORD }}" | sudo chpasswd
           sudo systemctl restart xrdp

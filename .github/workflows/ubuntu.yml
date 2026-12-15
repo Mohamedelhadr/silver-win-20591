@@ -1,0 +1,29 @@
+name: Ubuntu Desktop
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Connect Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          hostname: silver-ubuntu
+
+      - name: Setup XFCE and XRDP
+        run: |
+          sudo apt-get update
+          DEBIAN_FRONTEND=noninteractive sudo apt-get install -y xfce4 xfce4-goodies xrdp dbus-x11 firefox
+          echo "xfce4-session" > ~/.xsession
+          sudo adduser xrdp ssl-cert
+          echo "runner:${{ secrets.RDP_PASSWORD }}" | sudo chpasswd
+          sudo systemctl restart xrdp
+
+      - name: Session Active
+        run: |
+          sleep 21500

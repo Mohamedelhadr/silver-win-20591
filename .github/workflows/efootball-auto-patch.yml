@@ -1,0 +1,47 @@
+name: Auto eFootball Delta Patch
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_ver:
+        description: 'Old version'
+        default: '11.2.0'
+      new_ver:
+        description: 'New version'
+        default: '11.2.1'
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y xdelta3 unzip zstd jq curl
+
+      - name: Download Old & New Versions via apkeep
+        run: |
+          mkdir -p /tmp/p/old /tmp/p/new /tmp/p/old_ext /tmp/p/new_ext /tmp/p/out
+          docker run --rm -v /tmp/p/old:/out ghcr.io/efforg/apkeep:stable -a "jp.konami.pesam@${{ github.event.inputs.old_ver }}" -d apk-pure -o 'acknowledge_dangers=true' /out
+          docker run --rm -v /tmp/p/new:/out ghcr.io/efforg/apkeep:stable -a "jp.konami.pesam@${{ github.event.inputs.new_ver }}" -d apk-pure -o 'acknowledge_dangers=true' /out
+
+      - name: Extract, Diff & Max Compress
+        run: |
+          cd /tmp/p
+          for f in old/*; do unzip -o "$f" -d old_ext || cp "$f" old_ext/; done
+          for f in new/*; do unzip -o "$f" -d new_ext || cp "$f" new_ext/; done
+          find new_ext -type f \( -name "*.apk" -o -name "*.obb" \) | while read nf; do
+            base=$(basename "$nf")
+            of=$(find old_ext -type f -name "$base" | head -n 1)
+            if [ -n "$of" ]; then
+              xdelta3 -e -9 -s "$of" "$nf" "out/${base}.xdelta"
+            else
+              cp "$nf" "out/${base}"
+            fi
+          done
+          ZSTD_CLEVEL=19 tar --zstd -cf efootball_patch.tar.zst -C out .
+          SIZE=$(du -sh efootball_patch.tar.zst | cut -f1)
+          RAW_URL=$(curl -s -F "file=@efootball_patch.tar.zst" https://tmpfiles.org/api/v1/upload | jq -r '.data.url')
+          DL_URL="${RAW_URL/tmpfiles.org\//tmpfiles.org\/dl\/}"
+          echo "===RESULT_START==="
+          echo "PATCH_SIZE=$SIZE"
+          echo "PATCH_URL=$DL_URL"
+          echo "===RESULT_END==="
